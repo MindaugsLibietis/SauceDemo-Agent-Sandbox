@@ -3,16 +3,33 @@
 
 const BROWSERS = ['chromium', 'firefox', 'webkit'];
 
-// Public Pages URL (trailing slash), used for absolute og:image / og:url link-preview tags.
-const SITE_URL = 'https://mindaugslibietis.github.io/Saucedemo_playwright_autotests/';
-const SITE_DESCRIPTION =
-  'Live CI dashboard for a Playwright + TypeScript end-to-end test suite of SauceDemo: ' +
-  'pass-rate history across Chromium, Firefox and WebKit, plus the full HTML report.';
+// Site identity. Defaults describe the curated suite; another repo publishing this dashboard
+// (e.g. the agent sandbox) overrides them through the `site` option.
+// url is the public Pages URL (trailing slash), used for absolute og:image / og:url tags.
+const DEFAULT_SITE = {
+  url: 'https://mindaugslibietis.github.io/Saucedemo_playwright_autotests/',
+  heading: 'SauceDemo Playwright tests',
+  title: 'SauceDemo Playwright – Test Dashboard',
+  ogTitle: 'SauceDemo – End-to-End Test Suite (Playwright + TypeScript)',
+  description: 'Live CI dashboard for a Playwright + TypeScript end-to-end test suite of SauceDemo: ' +
+  'pass-rate history across Chromium, Firefox and WebKit, plus the full HTML report.',
+  // Optional link to a related dashboard, shown next to the report button: { href, label }.
+  companion: null
+};
+
+// Escapes text for use inside HTML text or a double-quoted attribute.
+const escHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Where the planning section's "how is this calculated" link points.
 const LEARN_URL = 'https://github.com/MindaugsLibietis/Saucedemo_playwright_autotests/blob/main/LEARN.md#7-test-planning-estimation--prioritization-istqb';
 
-function buildDashboardHtml({ run, history, tests, failures, reportHref, planning = null }) {
+function buildDashboardHtml({ run, history, tests, failures, reportHref, planning = null, site = {} }) {
+  const cfg = { ...DEFAULT_SITE, ...Object.fromEntries(Object.entries(site).filter(([, v]) => v)) };
+  const SITE_URL = escHtml(cfg.url);
+  const SITE_DESCRIPTION = escHtml(cfg.description);
+  const companionLink = cfg.companion && cfg.companion.href
+    ? `<a class="btn btn-secondary" href="${escHtml(cfg.companion.href)}">${escHtml(cfg.companion.label || 'Related dashboard →')}</a>`
+    : '';
   // Escape '<' so test titles or error text can never close the <script> tag.
   const payload = JSON.stringify({ run, history, tests, failures, reportHref, planning, browsers: BROWSERS })
     .replace(/</g, '\\u003c');
@@ -22,13 +39,13 @@ function buildDashboardHtml({ run, history, tests, failures, reportHref, plannin
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SauceDemo Playwright – Test Dashboard</title>
+<title>${escHtml(cfg.title)}</title>
 <meta name="description" content="${SITE_DESCRIPTION}">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Link previews (LinkedIn, Slack, X). og:image must be an absolute URL. -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="${SITE_URL}">
-<meta property="og:title" content="SauceDemo – End-to-End Test Suite (Playwright + TypeScript)">
+<meta property="og:title" content="${escHtml(cfg.ogTitle)}">
 <meta property="og:description" content="${SITE_DESCRIPTION}">
 <meta property="og:image" content="${SITE_URL}og-image.png">
 <meta property="og:image:width" content="1200">
@@ -67,6 +84,8 @@ function buildDashboardHtml({ run, history, tests, failures, reportHref, plannin
   .badge .dot { width: 8px; height: 8px; border-radius: 50%; }
   .btn { display: inline-block; padding: 8px 14px; border-radius: 8px; background: var(--link); color: #fff;
          text-decoration: none; font-weight: 600; }
+  .btn-secondary { background: transparent; color: var(--link); border: 1px solid var(--link); padding: 7px 13px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .tile .label { font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
@@ -145,7 +164,7 @@ function buildDashboardHtml({ run, history, tests, failures, reportHref, plannin
     main { padding: 16px 10px 32px; }
     h1 { font-size: 19px; }
     .badge { margin-left: 4px; }
-    header .btn { width: 100%; text-align: center; }
+    header .actions, header .btn { width: 100%; text-align: center; }
     .card { padding: 12px; }
     .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .tile .value { font-size: 22px; }
@@ -163,10 +182,13 @@ function buildDashboardHtml({ run, history, tests, failures, reportHref, plannin
 <main>
   <header>
     <div>
-      <h1>SauceDemo Playwright tests <span id="badge" class="badge"></span></h1>
+      <h1>${escHtml(cfg.heading)} <span id="badge" class="badge"></span></h1>
       <div class="meta" id="meta"></div>
     </div>
-    <a class="btn" id="reportLink" href="#">Open full Playwright report →</a>
+    <nav class="actions">
+      ${companionLink}
+      <a class="btn" id="reportLink" href="#">Open full Playwright report →</a>
+    </nav>
   </header>
 
   <section class="tiles" id="tiles" aria-label="Run totals"></section>

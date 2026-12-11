@@ -42,6 +42,15 @@ jobs:
         curl -s -f "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/history.json" -o playwright-report/history.json || true
     - name: Generate Summary Report
       if: ${{ !cancelled() }}
+      env:
+        # This repo's dashboard identity, plus a cross-link to the curated suite's dashboard.
+        DASHBOARD_SITE_URL: https://mindaugslibietis.github.io/SauceDemo-Agent-Sandbox/
+        DASHBOARD_HEADING: SauceDemo agent sandbox
+        DASHBOARD_TITLE: SauceDemo Agent Sandbox – Test Dashboard
+        DASHBOARD_OG_TITLE: SauceDemo Agent Sandbox – tests written by an autonomous agent
+        DASHBOARD_DESCRIPTION: Live CI dashboard for the SauceDemo suite where an autonomous Claude agent writes, gates and merges new Playwright tests twice a day.
+        DASHBOARD_COMPANION_URL: https://mindaugslibietis.github.io/Saucedemo_playwright_autotests/
+        DASHBOARD_COMPANION_LABEL: Compare with curated suite →
       run: node utils/generate-summary.js
     - name: Add Job Summary
       if: ${{ !cancelled() }}
