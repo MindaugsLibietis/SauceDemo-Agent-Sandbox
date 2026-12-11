@@ -13,15 +13,15 @@ const fs = require('fs');
 const fail = [];
 const notes = [];
 
-function sh(cmd) {
-  return execSync(cmd, { encoding: 'utf8' }).trim();
+function sh(cmd, quiet = false) {
+  return execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', quiet ? 'ignore' : 'inherit'] }).trim();
 }
 
 // ---------- paths: what is the agent allowed to change? ----------
 function checkPaths(baseRef) {
   const rows = sh(`git diff --numstat --no-renames ${baseRef}...HEAD`).split('\n').filter(Boolean);
   const existed = f => {
-    try { sh(`git cat-file -e ${baseRef}:"${f}"`); return true; } catch { return false; }
+    try { sh(`git cat-file -e ${baseRef}:"${f}"`, true); return true; } catch { return false; }
   };
   for (const row of rows) {
     const [add, del, file] = row.split('\t');
@@ -70,8 +70,9 @@ function checkCatalog(baseRef) {
 // id = project | file | describe › title. Repeats (--repeat-each) share an id.
 function flatten(report) {
   const out = new Map();
-  const walk = (suite, path) => {
-    const here = suite.title && suite.title !== suite.file ? [...path, suite.title] : path;
+  // depth 0 is the file itself (its title is the path, with OS-specific slashes); deeper = describe().
+  const walk = (suite, path, depth) => {
+    const here = depth > 0 && suite.title ? [...path, suite.title] : path;
     for (const spec of suite.specs || []) {
       for (const t of spec.tests) {
         const id = [t.projectName, spec.file, [...here, spec.title].join(' › ')].join(' | ');
@@ -81,9 +82,9 @@ function flatten(report) {
         out.set(id, entry);
       }
     }
-    for (const s of suite.suites || []) walk(s, here);
+    for (const s of suite.suites || []) walk(s, here, depth + 1);
   };
-  for (const s of report.suites || []) walk(s, []);
+  for (const s of report.suites || []) walk(s, [], 0);
   return out;
 }
 

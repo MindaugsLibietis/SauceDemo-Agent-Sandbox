@@ -19,8 +19,9 @@ const runs = fs.readdirSync(runsDir).filter(d => fs.existsSync(path.join(runsDir
 
 for (const run of runs) {
   const report = JSON.parse(fs.readFileSync(path.join(runsDir, run, 'results.json'), 'utf8'));
-  const walk = (suite, trail) => {
-    const here = suite.title && suite.title !== suite.file ? [...trail, suite.title] : trail;
+  // depth 0 is the file itself (its title is the path, with OS-specific slashes); deeper = describe().
+  const walk = (suite, trail, depth) => {
+    const here = depth > 0 && suite.title ? [...trail, suite.title] : trail;
     for (const spec of suite.specs || []) {
       if (!spec.file.replace(/\\/g, '/').startsWith('agent/')) continue;
       const key = `tests/${spec.file.replace(/\\/g, '/')} › ${[...here, spec.title].join(' › ')}`;
@@ -29,9 +30,9 @@ for (const run of runs) {
       for (const t of spec.tests) if (t.status !== 'expected') s.bad++;
       stats.set(key, s);
     }
-    for (const child of suite.suites || []) walk(child, here);
+    for (const child of suite.suites || []) walk(child, here, depth + 1);
   };
-  for (const s of report.suites || []) walk(s, []);
+  for (const s of report.suites || []) walk(s, [], 0);
 }
 
 // Plain-text search of the main repo's tests for an identical title (already promoted).
