@@ -1,0 +1,84 @@
+name: Playwright Tests
+on:
+  push:
+    branches-ignore: [ gh-pages ]
+  pull_request:
+  schedule:
+    # Run every Monday at 5:17 AM UTC ->> 8:17 AM EEST
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+# A newer run for the same branch/PR (and event) cancels the older one still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: lts/*
+    - name: Install dependencies
+      run: npm ci
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps
+    - name: Run Playwright tests
+      env:
+        BASE_URL: https://www.saucedemo.com/
+        SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+      run: npm test
+    - name: Download Previous Run History
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      run: |
+        mkdir -p playwright-report
+        curl -s -f "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/history.json" -o playwright-report/history.json || true
+    - name: Generate Summary Report
+      if: ${{ !cancelled() }}
+      run: node utils/generate-summary.js
+    - name: Add Job Summary
+      if: ${{ !cancelled() }}
+      run: cat playwright-report/summary.md >> $GITHUB_STEP_SUMMARY
+    # Site layout: dashboard at the root, full Playwright report under /report/.
+    # history.json stays at the root so the next run can download it.
+    - name: Assemble Report Site
+      if: ${{ !cancelled() }}
+      run: |
+        mkdir -p site/report
+        cp -r playwright-report/. site/report/
+        mv site/report/dashboard.html site/index.html
+        mv site/report/history.json site/history.json
+        cp assets/og-image.png assets/favicon.svg site/
+    - name: Post PR Comment
+      uses: marocchino/sticky-pull-request-comment@v2
+      if: always() && github.event_name == 'pull_request'
+      with:
+        path: playwright-report/summary.md
+    # Only main publishes the public report, so feature branches can't overwrite it.
+    - name: Deploy Report to GitHub Pages
+      uses: peaceiris/actions-gh-pages@v4
+      if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./site
+    # Artifact names can't contain '/', so sanitize branch names like 'feature/foo'.
+    - name: Compute Report Artifact Name
+      id: artifact
+      if: ${{ !cancelled() }}
+      env:
+        REF_LABEL: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}
+      run: echo "name=playwright-report-${REF_LABEL//[\/:*?\"<>|]/-}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: ${{ steps.artifact.outputs.name }}
+        path: site/
+        retention-days: 30
+        

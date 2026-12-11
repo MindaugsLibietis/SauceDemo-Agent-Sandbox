@@ -1,0 +1,31 @@
+name: "📗 Story"
+description: A new feature or improvement, written from the user's point of view.
+title: "[Story]: "
+labels: ["story"]
+projects: ["MindaugsLibietis/2"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      value: |
+        As a ...
+        I want ...
+        So that ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: When is this story done?
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Links, designs, open questions.

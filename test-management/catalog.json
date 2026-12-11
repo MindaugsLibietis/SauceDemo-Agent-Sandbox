@@ -1,0 +1,72 @@
+{
+  "$comment": "Test basis for ISTQB prioritization. Tests link to these IDs with Playwright tags (@REQ-*, @RISK-*) and a 'covers' annotation. priority (Must/Should/Could/Won't), likelihood and impact (1-5) are stakeholder decisions: they stay null until the project owner sets them, and the risk/requirements rankings appear only once every value is set. See LEARN.md section 7.",
+  "moscowWeights": {
+    "Must": 4,
+    "Should": 3,
+    "Could": 2,
+    "Won't": 1
+  },
+  "riskLevels": {
+    "high": 12,
+    "medium": 6
+  },
+  "requirements": [
+    { "id": "REQ-LOG-01", "priority": null, "title": "Valid users can log in and land on the Products page" },
+    { "id": "REQ-LOG-02", "priority": null, "title": "Locked-out users are refused with a clear error" },
+    { "id": "REQ-INV-01", "priority": null, "title": "Inventory lists every product with name, image, price and button" },
+    { "id": "REQ-INV-02", "priority": null, "title": "Products can be sorted by name and by price" },
+    { "id": "REQ-INV-03", "priority": null, "title": "Product details page shows image, description and price" },
+    { "id": "REQ-CART-01", "priority": null, "title": "Items can be added to and removed from the cart" },
+    { "id": "REQ-CART-02", "priority": null, "title": "Cart shows the right items, quantities and prices" },
+    { "id": "REQ-CHK-01", "priority": null, "title": "A customer can complete a purchase with correct totals" },
+    { "id": "REQ-CHK-02", "priority": null, "title": "Checkout form rejects missing required fields" },
+    { "id": "REQ-CHK-03", "priority": null, "title": "Checkout can be cancelled at each step" },
+    { "id": "REQ-CHK-04", "priority": null, "title": "Checkout with an empty cart is handled" },
+    { "id": "REQ-MENU-01", "priority": null, "title": "Reset App State empties the cart" },
+    { "id": "REQ-MENU-02", "priority": null, "title": "Users can log out from the side menu" },
+    { "id": "REQ-PER-01", "priority": null, "title": "Known persona defects stay documented by tests" }
+  ],
+  "risks": [
+    { "id": "RISK-01", "likelihood": null, "impact": null, "title": "Customers cannot complete a purchase" },
+    { "id": "RISK-02", "likelihood": null, "impact": null, "title": "Wrong prices or totals are charged" },
+    { "id": "RISK-03", "likelihood": null, "impact": null, "title": "Valid users cannot log in" },
+    { "id": "RISK-04", "likelihood": null, "impact": null, "title": "Blocked users get into the shop" },
+    { "id": "RISK-05", "likelihood": null, "impact": null, "title": "Cart loses or misreports items" },
+    { "id": "RISK-06", "likelihood": null, "impact": null, "title": "Invalid customer data is accepted at checkout" },
+    { "id": "RISK-07", "likelihood": null, "impact": null, "title": "Products display wrong or broken content" },
+    { "id": "RISK-08", "likelihood": null, "impact": null, "title": "Sorting or browsing shows the wrong order" },
+    { "id": "RISK-09", "likelihood": null, "impact": null, "title": "Session or app state is not cleared" }
+  ],
+  "coverageItems": [
+    { "id": "login.valid", "title": "Login form – valid credentials" },
+    { "id": "login.locked", "title": "Login form – locked-out error" },
+    { "id": "login.invalid", "title": "Login form – wrong password / empty fields" },
+    { "id": "inventory.list", "title": "Inventory – product list" },
+    { "id": "inventory.sort-name", "title": "Inventory – sort by name" },
+    { "id": "inventory.sort-price", "title": "Inventory – sort by price" },
+    { "id": "inventory.add", "title": "Inventory – Add to cart button" },
+    { "id": "inventory.remove", "title": "Inventory – Remove button" },
+    { "id": "inventory.images", "title": "Inventory – product images" },
+    { "id": "details.view", "title": "Product details – page content" },
+    { "id": "details.add-remove", "title": "Product details – Add / Remove buttons" },
+    { "id": "details.back", "title": "Product details – Back to products" },
+    { "id": "cart.badge", "title": "Header – cart badge count" },
+    { "id": "cart.contents", "title": "Cart – items, quantity, price" },
+    { "id": "cart.continue", "title": "Cart – Continue shopping" },
+    { "id": "checkout.info", "title": "Checkout step one – customer form" },
+    { "id": "checkout.validation", "title": "Checkout step one – required-field errors" },
+    { "id": "checkout.cancel-info", "title": "Checkout step one – Cancel" },
+    { "id": "checkout.totals", "title": "Checkout step two – subtotal, tax, total" },
+    { "id": "checkout.cancel-overview", "title": "Checkout step two – Cancel" },
+    { "id": "checkout.finish", "title": "Checkout complete – Finish & confirmation" },
+    { "id": "menu.reset", "title": "Side menu – Reset App State" },
+    { "id": "menu.logout", "title": "Side menu – Logout" },
+    { "id": "menu.about", "title": "Side menu – About link" },
+    { "id": "menu.all-items", "title": "Side menu – All Items" },
+    { "id": "footer.social", "title": "Footer – social links" },
+    { "id": "persona.problem", "title": "Persona – problem_user" },
+    { "id": "persona.error", "title": "Persona – error_user" },
+    { "id": "persona.performance", "title": "Persona – performance_glitch_user" },
+    { "id": "persona.visual", "title": "Persona – visual_user" }
+  ]
+}
