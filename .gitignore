@@ -10,3 +10,15 @@ node_modules/
 
 # Screenshots
 /screenshots/
+
+# Agent scratch space (never committed)
+.playwright-mcp/
+agent-input/
+agent-change/
+agent-notes.md
+baseline/
+review-input/
+review-output/
+promote-input/
+promote-output/
+main-repo/

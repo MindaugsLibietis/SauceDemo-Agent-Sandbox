@@ -1,0 +1,220 @@
+name: Agent - explore & add tests
+
+# Twice a day an autonomous Claude agent explores saucedemo.com with Playwright MCP,
+# compares what it sees with the suite's latest results and coverage catalog, and writes
+# up to 3 new tests. A deterministic gate plus a Claude review decide whether they merge.
+on:
+  schedule:
+    - cron: '0 6,18 * * *' # 06:00 and 18:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: agent-explore
+  cancel-in-progress: false
+
+env:
+  BASE_URL: https://www.saucedemo.com/
+  SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The agent can read the repo, nothing more. It never holds a token that can push.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      has_changes: ${{ steps.patch.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - run: npm ci
+      - run: npx playwright install --with-deps
+
+      # Baseline: the suite as it stands on main. Red is normal (known persona bugs),
+      # so a failing run doesn't stop the job. Also kept 30 days for promotion decisions.
+      - name: Run baseline suite
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: agent-input/baseline-results.json
+        run: npx playwright test --reporter=json > /dev/null
+      - name: Keep baseline for promotion
+        if: always()
+        run: mkdir -p baseline && cp agent-input/baseline-results.json baseline/results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: baseline-results
+          path: baseline/results.json
+          retention-days: 30
+
+      - name: Collect recently rejected attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr list --state closed --label agent --limit 30 --json title,body,mergedAt,closedAt \
+            --jq '[.[] | select(.mergedAt == null)] | .[:10]' > agent-input/rejected.json || echo '[]' > agent-input/rejected.json
+
+      - name: Agent explores and writes tests
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Read .agent/prompts/explore.md and follow it exactly. This is scheduled run ${{ github.run_number }}.
+          claude_args: >-
+            --max-turns 80
+            --mcp-config .agent/mcp.json
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(npx playwright test:*),mcp__playwright"
+
+      # Everything the agent changed (not just allowed paths) goes into the patch, so the
+      # gate sees and rejects out-of-bounds edits instead of them being silently dropped.
+      - name: Package the change
+        id: patch
+        run: |
+          mkdir -p agent-change
+          [ -f agent-notes.md ] && cp agent-notes.md agent-change/ || echo "Agent run ${{ github.run_number }}" > agent-change/agent-notes.md
+          git add -A
+          git diff --cached --binary > agent-change/change.patch
+          if [ -s agent-change/change.patch ]; then echo "has_changes=true" >> "$GITHUB_OUTPUT"; else echo "has_changes=false" >> "$GITHUB_OUTPUT"; echo "Agent found nothing worth adding this run." >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: steps.patch.outputs.has_changes == 'true'
+        with:
+          name: agent-change
+          path: agent-change/
+          retention-days: 30
+
+  gate:
+    needs: explore
+    if: needs.explore.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The judge is copied out before the agent's patch is applied, so the agent can't edit it.
+      - name: Freeze the gate
+        run: cp -r .agent "$RUNNER_TEMP/agent"
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-change
+          path: ${{ runner.temp }}/change
+      - uses: actions/download-artifact@v4
+        with:
+          name: baseline-results
+          path: ${{ runner.temp }}/baseline
+
+      - name: Apply the agent's change on a branch
+        id: branch
+        run: |
+          BR="agent/$(date -u +%Y-%m-%d)-run${{ github.run_number }}"
+          git config user.name "sauce-agent[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BR"
+          git apply --index "$RUNNER_TEMP/change/change.patch"
+          TITLE="$(head -n1 "$RUNNER_TEMP/change/agent-notes.md" | sed 's/^#* *//' | cut -c1-70)"
+          [ -n "$TITLE" ] || TITLE="Agent tests, run ${{ github.run_number }}"
+          git commit -q -F - <<EOF
+          $TITLE
+
+          Written by the scheduled exploration agent (run ${{ github.run_number }}).
+
+          Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+          EOF
+          echo "name=$BR" >> "$GITHUB_OUTPUT"
+          printf '%s' "$TITLE" > "$RUNNER_TEMP/title.txt"
+          : > "$RUNNER_TEMP/report.md"
+
+      - name: Gate 1 - allowed paths only
+        id: paths
+        continue-on-error: true
+        run: node "$RUNNER_TEMP/agent/gate.js" paths origin/main "$RUNNER_TEMP/report.md"
+
+      - uses: actions/setup-node@v4
+        if: steps.paths.outcome == 'success'
+        with:
+          node-version: lts/*
+      - name: Install
+        if: steps.paths.outcome == 'success'
+        run: npm ci && npx playwright install --with-deps
+
+      - name: Full suite with the change
+        if: steps.paths.outcome == 'success'
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/head.json
+        run: npx playwright test --reporter=json > /dev/null
+      - name: New tests, 3 repeats, no retries
+        if: steps.paths.outcome == 'success'
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/repeat.json
+        run: |
+          FILES=$(git diff --name-only --diff-filter=AM origin/main -- tests/agent/)
+          # No agent spec changed: an empty report (gate 2 then fails on "no new tests").
+          if [ -z "$FILES" ]; then echo '{"suites":[]}' > "$PLAYWRIGHT_JSON_OUTPUT_NAME"; exit 0; fi
+          npx playwright test $FILES --repeat-each=3 --retries=0 --reporter=json > /dev/null
+      - name: Gate 2 - no regressions, new tests stable
+        id: results
+        if: steps.paths.outcome == 'success'
+        continue-on-error: true
+        run: node "$RUNNER_TEMP/agent/gate.js" results "$RUNNER_TEMP/baseline/results.json" "$RUNNER_TEMP/head.json" "$RUNNER_TEMP/repeat.json" "$RUNNER_TEMP/report.md"
+
+      - name: Prepare review input
+        if: steps.results.outcome == 'success'
+        run: |
+          mkdir -p review-input review-output
+          git diff origin/main > review-input/diff.patch
+          cp "$RUNNER_TEMP/change/agent-notes.md" review-input/
+      - name: Gate 3 - Claude review (veto only)
+        if: steps.results.outcome == 'success'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: Read .agent/prompts/review.md and follow it exactly.
+          claude_args: >-
+            --max-turns 20
+            --allowedTools "Read,Glob,Grep,Write"
+      - name: Read review verdict
+        id: review
+        if: steps.results.outcome == 'success'
+        run: |
+          VERDICT=$(node -e 'try{const v=require("./review-output/verdict.json");console.log(v.verdict==="approve"?"approve":"reject")}catch{console.log("reject")}')
+          REASON=$(node -e 'try{console.log(require("./review-output/verdict.json").reason||"")}catch{console.log("Reviewer gave no verdict file, so the change is rejected by default.")}')
+          printf '### Gate: Claude review — %s\n- %s\n\n' "$([ "$VERDICT" = approve ] && echo '✅ APPROVE' || echo '❌ REJECT')" "$REASON" >> "$RUNNER_TEMP/report.md"
+          echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+          rm -rf review-input review-output
+
+      - name: Open PR and merge or close it
+        if: always() && steps.branch.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BR: ${{ steps.branch.outputs.name }}
+          MERGE: ${{ steps.paths.outcome == 'success' && steps.results.outcome == 'success' && steps.review.outputs.verdict == 'approve' }}
+        run: |
+          {
+            cat "$RUNNER_TEMP/change/agent-notes.md"
+            printf '\n---\n## Merge decision: %s\n\n' "$([ "$MERGE" = true ] && echo 'merged automatically' || echo 'rejected')"
+            cat "$RUNNER_TEMP/report.md"
+            printf '\n_Run: %s/%s/actions/runs/%s_\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/body.md"
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BR"
+          URL=$(gh pr create --base main --head "$BR" --label agent --title "$(cat "$RUNNER_TEMP/title.txt")" --body-file "$RUNNER_TEMP/body.md")
+          if [ "$MERGE" = true ]; then
+            gh pr merge "$URL" --squash --delete-branch
+          else
+            gh pr close "$URL" --delete-branch --comment "Rejected by the gate; see the decision above. The next run will read this reason."
+          fi

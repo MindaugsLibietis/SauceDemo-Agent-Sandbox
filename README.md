@@ -1,3 +1,43 @@
+# SauceDemo Agent Sandbox 🤖
+
+> **This is an experiment in autonomous test authoring.** Everything under `tests/agent/` is
+> written, verified and merged by an AI agent (Claude + Playwright MCP) on a schedule, with no
+> human in the loop. The curated, hand-reviewed suite lives in
+> **[SauceDemo_Playwright_Tests](https://github.com/MindaugsLibietis/SauceDemo_Playwright_Tests)**;
+> tests only reach it through a pull request that the owner reviews.
+
+## How the agent works
+
+```mermaid
+flowchart LR
+  A[Cron 06:00 & 18:00 UTC] --> B[Run suite on main<br/>baseline results]
+  B --> C[Claude explores saucedemo.com<br/>with Playwright MCP, finds gaps<br/>vs. catalog + results]
+  C --> D[≤3 new tests in tests/agent/]
+  D --> G1{Gate 1<br/>allowed paths only}
+  G1 --> G2{Gate 2<br/>no regressions,<br/>new tests 3/3 stable}
+  G2 --> G3{Gate 3<br/>Claude review, veto only}
+  G3 -- all pass --> M[PR auto-merged]
+  G1 & G2 & G3 -- any fails --> X[PR closed with reason<br/>agent reads it next run]
+  M --> W[Weekly: tests clean in every run<br/>for ~7 days]
+  W --> P[PR to main repo<br/>owner merges by hand]
+```
+
+| Piece | File | Judge |
+|---|---|---|
+| Explore & write | `.github/workflows/explore.yml`, `.agent/prompts/explore.md` | Claude |
+| Gates 1–2 | `.agent/gate.js`, run from a copy taken *before* the agent's change is applied | Deterministic script |
+| Gate 3 | `.agent/prompts/review.md` | Claude (can only reject) |
+| Promotion | `.github/workflows/promote.yml`, `.agent/promote-select.js`, `.agent/prompts/port.md` | Script picks, Claude ports, **human merges** |
+
+The agent never holds a token that can push: workflow steps commit its patch. It may only add
+files in `tests/agent/`, add members to page objects and add catalog entries, and it never sets
+stakeholder values (priority, likelihood, impact). Every attempt, merged or rejected, is a PR
+labelled [`agent`](../../pulls?q=label%3Aagent) with the agent's reasoning and the gate report.
+
+---
+
+*The rest of this README describes the suite the sandbox was seeded from.*
+
 # SauceDemo Playwright Automated Tests 🚀
 
 This project contains automated web end-to-end (E2E) tests for the popular demo website [SauceDemo](https://www.saucedemo.com/). It is built using **Playwright** with **TypeScript** and follows the **Page Object Model (POM)** design pattern for highly maintainable and clean test code.

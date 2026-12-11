@@ -1,0 +1,104 @@
+name: Agent - promote stable tests to main repo
+
+# Weekly: agent tests that passed first time, in every browser, in (nearly) every scheduled
+# run of the past week are ported into the owner's main repo as a pull request.
+# The owner reviews and merges that PR by hand; nothing here merges into the main repo.
+on:
+  schedule:
+    - cron: '0 7 * * 1' # Mondays 07:00 UTC
+  workflow_dispatch:
+    inputs:
+      min_runs:
+        description: 'Scheduled runs a test must appear in (default 12 = ~6 days)'
+        default: '12'
+
+env:
+  MAIN_REPO: MindaugsLibietis/SauceDemo_Playwright_Tests
+  BASE_URL: https://www.saucedemo.com/
+  SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Download last week's baseline results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runs promote-input promote-output
+          SINCE=$(date -u -d '7 days ago' +%Y-%m-%d)
+          for id in $(gh run list --workflow explore.yml --event schedule --status completed --created ">=$SINCE" --limit 30 --json databaseId --jq '.[].databaseId'); do
+            gh run download "$id" -n baseline-results -D "runs/$id" || echo "run $id has no baseline"
+          done
+
+      - name: Check out the main repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.MAIN_REPO }}
+          path: main-repo
+          token: ${{ secrets.MAIN_REPO_TOKEN }}
+          persist-credentials: false
+
+      - name: Select stable tests
+        id: select
+        env:
+          MIN_RUNS: ${{ inputs.min_runs || '12' }}
+          GH_TOKEN: ${{ secrets.MAIN_REPO_TOKEN }}
+        run: |
+          node .agent/promote-select.js runs main-repo/tests promote-input/stable.json | tee -a "$GITHUB_STEP_SUMMARY"
+          COUNT=$(node -e 'console.log(require("./promote-input/stable.json").stable.length)')
+          OPEN=$(gh pr list --repo "$MAIN_REPO" --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("agent-promotion/"))] | length')
+          if [ "$OPEN" != "0" ]; then echo "A promotion PR is already open on the main repo; waiting for the owner." | tee -a "$GITHUB_STEP_SUMMARY"; COUNT=0; fi
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Install the main repo
+        if: steps.select.outputs.count != '0'
+        working-directory: main-repo
+        run: npm ci && npx playwright install --with-deps
+
+      - name: Agent ports the tests
+        if: steps.select.outputs.count != '0'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: Read .agent/prompts/port.md and follow it exactly.
+          claude_args: >-
+            --max-turns 60
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(npm --prefix main-repo test:*)"
+
+      - name: Open the promotion PR on the main repo
+        if: steps.select.outputs.count != '0'
+        working-directory: main-repo
+        env:
+          GH_TOKEN: ${{ secrets.MAIN_REPO_TOKEN }}
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "Agent ported nothing." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          BR="agent-promotion/$(date -u +%Y-%m-%d)"
+          git config user.name "sauce-agent[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BR"
+          git commit -q -F - <<EOF
+          Add agent tests proven stable in the sandbox
+
+          Ported from ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY} after a week of clean scheduled runs.
+
+          Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+          EOF
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${MAIN_REPO}.git" "$BR"
+          BODY=../promote-output/pr-body.md
+          [ -f "$BODY" ] || echo "Stable tests ported from the agent sandbox." > "$BODY"
+          printf '\n---\nFrom the [agent sandbox](%s/%s). Review and merge only if you want these tests.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> "$BODY"
+          gh pr create --repo "$MAIN_REPO" --base main --head "$BR" --title "Add agent tests proven stable in the sandbox" --body-file "$BODY" | tee -a "$GITHUB_STEP_SUMMARY"
