@@ -3,8 +3,11 @@
 > **This is an experiment in autonomous test authoring.** Everything under `tests/agent/` is
 > written, verified and merged by an AI agent (Claude + Playwright MCP) on a schedule, with no
 > human in the loop. The curated, hand-reviewed suite lives in
-> **[SauceDemo_Playwright_Tests](https://github.com/MindaugsLibietis/SauceDemo_Playwright_Tests)**;
+> **[Saucedemo_playwright_autotests](https://github.com/MindaugsLibietis/Saucedemo_playwright_autotests)**;
 > tests only reach it through a pull request that the owner reviews.
+>
+> **Live dashboards:** [agent sandbox](https://mindaugslibietis.github.io/SauceDemo-Agent-Sandbox/) ·
+> [curated suite](https://mindaugslibietis.github.io/Saucedemo_playwright_autotests/), for a side-by-side comparison.
 
 ## How the agent works
 

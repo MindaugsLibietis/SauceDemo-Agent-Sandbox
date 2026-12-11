@@ -249,6 +249,17 @@ ${cleanError}
     tests: dashboardTests,
     failures: dashboardFailures,
     reportHref: process.env.DASHBOARD_REPORT_HREF || 'report/index.html',
+    // Per-repo identity; unset values fall back to the curated suite's defaults.
+    site: {
+      url: process.env.DASHBOARD_SITE_URL,
+      heading: process.env.DASHBOARD_HEADING,
+      title: process.env.DASHBOARD_TITLE,
+      ogTitle: process.env.DASHBOARD_OG_TITLE,
+      description: process.env.DASHBOARD_DESCRIPTION,
+      companion: process.env.DASHBOARD_COMPANION_URL
+        ? { href: process.env.DASHBOARD_COMPANION_URL, label: process.env.DASHBOARD_COMPANION_LABEL }
+        : null
+    },
     // ISTQB estimation & prioritization; null (section hidden) if it cannot be computed.
     planning: buildPlanning({ report: data, history: newHistory, browsers: BROWSERS.length })
   });

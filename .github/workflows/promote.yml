@@ -13,7 +13,7 @@ on:
         default: '12'
 
 env:
-  MAIN_REPO: MindaugsLibietis/SauceDemo_Playwright_Tests
+  MAIN_REPO: MindaugsLibietis/Saucedemo_playwright_autotests
   BASE_URL: https://www.saucedemo.com/
   SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
 
